@@ -26,7 +26,7 @@ You did not live through the first session. These notes and the code are what is
 |---|---|---|---|---|---|
 | 01 Nobody Conducts | done | done | done | done | done (not in git, 210 MB) |
 | 02 One Key | done | done | done | done | to do |
-| 03 When or What | done, ask if final | first version, waiting for his notes | done | done | to do |
+| 03 When or What | done | done | done | done | to do |
 
 `index.html` in the root is the front page of the album. It has one quiet block for each track and no script. It had small live previews, and Alisher removed them. When you add a track, add its block.
 
