@@ -30,11 +30,13 @@ You did not live through the first session. These notes and the code are what is
 
 The poem page of track 03 can be copied from track 02: change the title, the file name and the colours.
 
+`index.html` in the root is the front page of the album. Each row shows a small light: what the track does before anybody listens. When you add a track, add its row and its light.
+
 ## Next steps, agreed
 
 1. He listens to the masters on good monitors, and may compare track 01 with his own Ozone master.
 2. Publish on GitHub as `parasocial-effervescence`, code MIT, music and films CC BY-SA 4.0. Ask before anything becomes public. WAV and MP4 go to Releases.
-3. Website at `effervescence.alisher.xyz` from the same repo, with a front page for the album and a link to GitHub.
+3. Website at `effervescence.alisher.xyz` from the same repo. The front page is ready.
 4. A last card for the film of track 01: "If you prefer reading", with a QR code to the website. Test the QR code against the live address first.
 
 ## How to build
