@@ -1,0 +1,6 @@
+*.wav
+*.mp4
+node_modules/
+film.html
+font/
+*.log

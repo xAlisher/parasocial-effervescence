@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>One Key</title>
+<meta name="claude:search" content="An audiovisual piece called One Key, for one operation. Rings of glowing light on pure black, computed live from eml(x, y) = exp(x) - ln(y) in step with the music. Press Listen to start, tap to pause, use the arrow keys to move in time. A minimalist music visualizer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono:wght@300;400&display=swap">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:#000;color:#eee2d6;font:300 14px/1.5 "Spline Sans Mono",ui-monospace,Menlo,monospace}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#open{position:fixed;inset:0;width:100%;border:0;background:none;color:inherit;font:inherit;cursor:pointer;display:grid;place-content:start center;justify-items:center;gap:12px;padding-top:9vh;transition:opacity 1.2s;-webkit-tap-highlight-color:transparent}
+#open h1{font-size:clamp(30px,7vw,52px);font-weight:300;line-height:1.05;letter-spacing:-.04em}
+#open p{max-width:min(40ch,86vw);opacity:.8;text-wrap:pretty}
+#open b{font-weight:400;margin-top:10px;padding:11px 30px;border:1px solid currentColor;border-radius:99px}
+#open.on{opacity:0}
+#open:focus-visible b{outline:2px solid #ff7a3c;outline-offset:4px}
+nav{position:fixed;inset:auto 0 22px;display:flex;justify-content:center;gap:8px;transition:opacity 1.2s}
+nav *{height:44px;padding:0 16px;border:0;background:none;color:inherit;font:inherit;line-height:44px;text-decoration:none;opacity:.7;cursor:pointer}
+#open.on~nav{opacity:0;visibility:hidden}
+nav :focus-visible,dialog button:focus-visible{outline:1px solid #ff7a3c}
+dialog{width:100%;max-width:none;height:100%;max-height:none;border:0;padding:max(48px,9vh) 24px 40px;background:#000;color:inherit;overflow-y:auto}
+article{max-width:470px;margin:auto}
+article h2{font-size:26px;font-weight:300;line-height:1.1;letter-spacing:-.03em}
+article h3{font-size:14px;font-weight:400;margin:38px 0 10px}
+article p{margin-top:10px;opacity:.82}
+article .eq{margin:18px 0;font-size:clamp(15px,4.4vw,19px);opacity:1}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px 20px}
+dd{margin:0;opacity:.82}
+dialog button{display:block;margin:44px auto 0;padding:11px 30px;border:1px solid;border-radius:99px;background:none;color:inherit;font:inherit;cursor:pointer}
+</style>
+</head>
+<body>
+<canvas id="sky" role="img" aria-label="Rings of light moving with the music"></canvas>
+<button id="open" aria-label="Play or pause"><h1>One Key</h1><p>for one operation</p><p>Every sound and every light here is built from the same operation, found by Andrzej Odrzywołek in 2026. 429 lines of Csound, 253 lines of JavaScript. No samples, no recorded instruments.</p><b>Listen</b></button>
+<nav><button id="more">Programme</button><a href="poem.html">Poem</a></nav>
+<dialog id="book" aria-labelledby="name"><article>
+  <h2 id="name">One Key</h2>
+  <p>For one operation. 4 minutes 21 seconds, 87.5 beats per minute at rest.</p>
+  <p>Written in code by Claude. Directed by Alisher.</p>
+
+  <h3>The mathematics</h3>
+  <p>In 2026 the physicist Andrzej Odrzywołek showed that a single operation, together with the number 1, can build everything on a scientific calculator.</p>
+  <p class="eq">eml(x, y) = exp(x) − ln(y)</p>
+  <dl>
+    <dt>1</dt><dd>eˣ</dd>
+    <dt>3</dt><dd>ln x</dd>
+    <dt>5</dt><dd>x − y, for positive x</dd>
+    <dt>73</dt><dd>a circle, the way it is built here</dd>
+  </dl>
+  <p>The number on the left is how many times the key is pressed.</p>
+
+  <h3>How it is used</h3>
+  <dl>
+    <dt>Waves</dt><dd>Every tone is a tree of this operation, grown from 1 and from time, a line that rises from 0 to 1 and falls back.</dd>
+    <dt>Rhythm</dt><dd>Take a number, put 1 before it, press the key. Again. The results are the lengths between notes.</dd>
+    <dt>Pitch</dt><dd>The same results are the melody, each moved to the nearest note of one scale.</dd>
+  </dl>
+  <p>The order of the chords, the size of the tree and the mix were chosen by hand.</p>
+
+  <h3>The ensemble</h3>
+  <dl>
+    <dt>Time</dt><dd>The rising line itself. No operation.</dd>
+    <dt>Leaf</dt><dd>1,898 notes, each a tree of 0 to 73 operations.</dd>
+    <dt>Air</dt><dd>Chords of four.</dd>
+    <dt>Grain</dt><dd>The rising line, a few hundredths of a second long.</dd>
+  </dl>
+  <button id="shut">Close</button>
+</article></dialog>
+<audio id="track" src="one-key.mp3" preload="auto"></audio>
+
+<script>
+{
+// ============================================================================
+//   eml(x, y) = exp(x) - ln(y)
+//   The light presses the same key as the music, in the same order.
+// ============================================================================
+
+const {sin, cos, PI, exp, log, hypot, atan2, min, max, floor, round, sqrt} = Math
+const TAU = 2 * PI, HOME = 49, STEP = .17, BEATS = 16, END = 261.4
+const ease = (a, b, x) => (x = min(1, max(0, (x - a) / (b - a))), x * x * (3 - 2 * x)), mix = (a, b, k) => a + (b - a) * k
+const frac = x => x - floor(x)
+
+// ---- the one operation, on numbers that may leave the line -----------------
+const eml = ([a, b], [c, d]) => {
+  const big = exp(min(a, 300)), far = c * c + d * d
+  return [big * cos(b) - (far < 1e-300 ? -700 : .5 * log(far)), big * sin(b) - atan2(d, c)]
+}
+const E = (a, b) => ({a, b}), one = '1', x = 'x'
+const grown = tree => !tree.a ? 0 : 1 + max(grown(tree.a), grown(tree.b))
+const timed = tree => tree.a ? timed(tree.a) || timed(tree.b) : tree == 'x'
+const press = (tree, time, deep = 99) => !tree.a || !deep ? [timed(tree) ? time : 1, 0] : eml(press(tree.a, time, deep - 1), press(tree.b, time, deep - 1))
+const speak = tree => tree.a ? `eml(${speak(tree.a)}, ${speak(tree.b)})` : tree
+
+const Ln = a => E(one, E(E(one, a), one)), Exp = a => E(a, one), Less = (a, b) => E(Ln(a), Exp(b))
+const Not = a => Less(Less(one, a), one), Times = (a, b) => Exp(Less(Ln(a), Not(Ln(b))))
+const minus = Not(one), circle = Exp(Times(Times(Less(one, minus), Ln(minus)), x))
+
+const g1 = E(x, one), g2 = E(g1, x), g4 = E(x, E(g2, x))
+const waves = [[x], [g1], [g2], [E(one, g2)], [g4], [E(g4, one)], [E(one, E(one, E(x, E(E(one, E(x, x)), x))))], [circle, 14], [circle, 26], [circle, 30], [circle]]
+
+// ---- one wave is one turn of a light ---------------------------------------
+//  If the wave falls, the turn cannot close.
+const TURN = 96
+const rings = waves.map(([tree, deep]) => {
+  const v = Array.from({length: TURN}, (_, i) => press(tree, (i + .5) / TURN, deep)[0])
+  const mean = v.reduce((a, b) => a + b) / TURN, rms = sqrt(v.reduce((a, b) => a + (b - mean) ** 2, 0) / TURN)
+  const p = new Path2D(), dots = []; let long = 0, last
+  v.forEach((f, i) => {
+    const r = 1 + max(-.8, min(1.2, .3 * (f - mean) / rms)), a = (i + .5) / TURN * TAU - PI / 2, q = [r * cos(a), r * sin(a)]
+    i ? p.lineTo(...q) : p.moveTo(...q); if (last) long += hypot(q[0] - last[0], q[1] - last[1]); last = q; dots.push(q)
+  })
+  return {p, long, dots, name: speak(tree)}
+})
+
+// ---- heat: how far a wave has grown ----------------------------------------
+const heats = [[0, 255, 92, 36], [3, 255, 138, 62], [6, 255, 206, 146], [8.5, 240, 238, 255], [10, 168, 204, 255]]
+const heat = g => { let i = 0; while (i < 3 && g > heats[i + 1][0]) i++; const [a, b] = [heats[i], heats[i + 1]], k = min(1, max(0, (g - a[0]) / (b[0] - a[0]))); return [1, 2, 3].map(c => mix(a[c], b[c], k)) }
+
+// ---- the path that settles, the keys, and the tree -------------------------
+const path = [Math.E]; for (let i = 1; i < 40; i++) path[i] = eml([1, 0], [path[i - 1], 0])[0]
+const REST = path[39], THIRD = 1.25056, FIFTH = 1.5147, DARK = 1.19769
+const roots = [1, DARK / REST, FIFTH / REST, THIRD / REST], scale = [0, 2, 2, 3, 3, 5, 7, 7, 9, 9, 10, 10]
+const key = r => { const k = round(12 * Math.log2(r)), o = floor(k / 12); return 2 ** ((o * 12 + scale[k - o * 12]) / 12) }
+const upTo = n => path.slice(0, n).reduce((a, b) => a + b, 0)
+
+const plan = [[0,-1,0,0,0,1],[0,0,0,0,0,1],[1,0,0,0,0,1],[2,1,0,.3,1,1],[0,1,1,.5,2,1],[3,1,2,.6,3,1],[1,2,3,.7,3,1],[2,2,4,.7,4,1],[0,2,5,.8,5,1],[3,3,5,.9,5,1],[1,3,6,1,6,1],[2,4,6,1,6,0],
+  [0,0,10,0,10,2],[1,1,10,0,10,2],[2,2,10,.2,10,1],[0,3,0,.8,10,1],[3,2,0,.8,0,1],[1,1,10,.5,0,1],[0,0,0,0,10,1]]
+const notes = [], sparks = [], airs = [], walks = []
+const branch = (t, ratio, level, who, pan, amp, X, Y, dir) => {
+  const long = 9 + 2 * level, way = []
+  for (let n = 0, at = 0; n < long; n++) {
+    dir += (path[n] - REST) * (pan < .5 ? .5 : -.5)                        // it staggers as the numbers do
+    const hz = HOME * 4 * key(ratio * path[n]), time = t + at * STEP
+    way.push([time, X, Y])
+    notes.push({t: time, hz, amp: amp * exp(-n * .07), who, pan, X, Y, turn: dir})
+    if (level && (n == 3 || n == 6)) {
+      let r = ratio * (n == 3 ? FIFTH : THIRD); if (r > 1.9) r /= REST
+      branch(time, r, level - 1, who, n == 3 ? pan * .45 : 1 - (1 - pan) * .45, amp * .74, X, Y, dir + (n == 3 ? -.75 : .55))
+    }
+    X += sin(dir) * path[n]; Y += cos(dir) * path[n]; at += path[n]
+  }
+  way.push([way.at(-1)[0] + path[long] * STEP, X, Y]); sparks.push({way, who, amp})
+  return way
+}
+let t0 = 22; const walk = upTo(BEATS) * 2 * STEP
+plan.forEach(([root, level, who, ticks, air, gate], i) => {
+  const lean = [0, -.2, .16, .26][root] * (i % 2 ? 1 : -1)
+  if (level >= 0) {
+    const way = branch(t0, roots[root], level, who, .5, 1 / (1 + .05 * level), 0, 0, lean)
+    if (level) { const [, X, Y] = way[min(8, way.length - 1)]; branch(t0 + upTo(BEATS / 2) * 2 * STEP, roots[root] * FIFTH, level - 1, who, .5, .85 / (1 + .05 * level), X, Y, -lean * 2) }
+  }
+  let was = i ? plan[i - 1][4] : 0; if (air == 10 && was < 7) was = 9; if (air < 7 && was > 6) was = 0
+  airs.push({t: t0, d: walk * 1.25, root: roots[root], was, air, amp: i ? 1 : 2.6})
+  walks.push({t: t0, level, gone: gate ? 1e9 : t0 + walk * .995})
+  t0 += walk + (gate ? 0 : 1.6)
+})
+notes.sort((a, b) => a.t - b.t); sparks.sort((a, b) => a.way[0][0] - b.way[0][0])
+const cut = walks.find(k => k.gone < 1e9).gone
+
+// ---- time: it turns, it falls, it turns ------------------------------------
+const spin = (t, from, to, len) => { const L = log(to / from), T = len - 3, u = min(t, T); return from * T / L * (exp(L * u / T) - 1) + (t > T ? to * (t - T) : 0) }
+const speed = (t, from, to, len) => from * (to / from) ** min(1, t / (len - 3))
+const times = [[0, .6, HOME, 26], [t0 - 1, HOME, .5, 24]]
+
+// ---- light -----------------------------------------------------------------
+const $ = id => document.getElementById(id), sky = $('sky'), track = $('track'), dry = sky.getContext('2d')
+let w, h, U, FW, FH, now, old, photo, grain = 1; const film = document.createElement('canvas').getContext('2d')
+const fit = () => {
+  const d = min(2, devicePixelRatio || 1); w = innerWidth; h = innerHeight; U = min(h, w * 1.9) * .0165
+  sky.width = w * d; sky.height = h * d; dry.setTransform(d, 0, 0, d, 0, 0)
+  FW = round(170 * sqrt(w / h) * 1.33); FH = round(FW * h / w); film.canvas.width = FW; film.canvas.height = FH
+  now = new Float32Array(FW * FH * 3); old = now.slice(); photo = film.createImageData(FW, FH)
+}
+addEventListener('resize', fit); fit()
+
+// The air keeps every light for a while, and lets it rise.
+const drift = (keep, rise) => {
+  [now, old] = [old, now]; let o = 0
+  for (let y = 0; y < FH; y++) {
+    const s = min(FH - 1.001, y + rise), y0 = s | 0, f = s - y0, p = y0 * FW * 3, a = (1 - f) * keep, b = f * keep
+    for (let i = 0; i < FW * 3; i++) now[o++] = old[p + i] * a + old[p + FW * 3 + i] * b
+  }
+}
+const send = (rgb, x, y, r, a) => {
+  x *= FW / w; y *= FH / h; r = max(1.5, r * FW / w)
+  for (let j = max(0, floor(y - r)); j < min(FH, y + r); j++) for (let i = max(0, floor(x - r)); i < min(FW, x + r); i++) {
+    const d = hypot(i + .5 - x, j + .5 - y) / r; if (d >= 1) continue
+    const v = a * (1 - d) ** 2, o = (j * FW + i) * 3; now[o] += rgb[0] * v; now[o + 1] += rgb[1] * v; now[o + 2] += rgb[2] * v
+  }
+}
+const develop = () => {
+  for (let i = 0, o = 0, px = photo.data; i < now.length; i += 3, o += 4) {
+    grain = grain * 16807 % 2147483647; const g = grain / 2147483647 - .5
+    for (let k = 0; k < 3; k++) px[o + k] = 230 * (1 - exp(-now[i + k] / 230)) + g
+    px[o + 3] = 255
+  }
+  film.putImageData(photo, 0, 0); dry.globalAlpha = 1; dry.drawImage(film.canvas, 0, 0, w, h)
+}
+
+let eye = {x: 0, y: 4.2, z: 2.4}
+const look = t => {                                                          // how near, and where
+  let level = -1, since = 0; for (const k of walks) if (t >= k.t - 1) level = k.level
+  if (t > t0 - 1) level = -1
+  return {x: 0, y: [0, 8, 10, 13, 17, 21][level + 1], z: [2.9, 2.5, 1.95, 1.6, 1.32, 1.12][level + 1]}
+}
+const see = (X, Y) => [w / 2 + (X - eye.x) * U * eye.z, h * .5 - (Y - eye.y) * U * eye.z]
+const ring = (g, X, Y, r, turn, wide, rgb, a, part = 1) => {
+  if (a < .004) return
+  const {p, long} = rings[g], d = min(2, devicePixelRatio || 1)
+  dry.save(); dry.translate(X, Y); dry.rotate(turn); dry.scale(r, r)
+  dry.lineWidth = wide / r; dry.globalAlpha = min(1, a); dry.strokeStyle = `rgb(${rgb.map(round)})`
+  dry.setLineDash(part < 1 ? [long * part, long * 2] : []); dry.stroke(p); dry.restore()
+}
+
+// ---- the wave, written out -------------------------------------------------
+//  Every character is there. The line winds outward, because it has to.
+//  It turns once in eight walks.
+const longest = rings[10].name.length
+const pages = walks.map((k, i) => ({t: k.t, name: rings[plan[i][4]].name})).filter((p, i, a) => !i || p.name != a[i - 1].name)
+pages.unshift({t: 0, name: 'x'}); pages.push({t: t0, name: 'x'})
+for (let i = pages.length - 1; i; i--) if (pages[i].name == pages[i - 1].name) pages.splice(i, 1)
+const write = t => {
+  const n = pages.findLastIndex(p => t >= p.t), side = min(w, h), R = side / 2 - 16, r0 = side * .085, size = min(15, side * .0272), step = size * .62
+  const gap = PI * (R * R - r0 * r0) / (longest * step), calls = notes.filter(k => k.pan == .5 && t >= k.t && t - k.t < 2.2)
+  dry.font = `400 ${size}px "Spline Sans Mono", ui-monospace, Menlo, monospace`; dry.textAlign = 'center'; dry.textBaseline = 'middle'
+  for (const [p, next] of [[pages[n - 1], pages[n]], [pages[n]]]) {
+    if (!p) continue
+    const gone = next ? 1 - ease(0, 1.6, t - next.t) : 1; if (gone < .01 || p.t < cut && t >= cut) continue
+    const pace = min(.05, 7.5 / p.name.length), there = (t - p.t) / pace, rgb = heat(grownAs(p.name))
+    dry.fillStyle = `rgb(${rgb.map(round)})`
+    for (let i = 0; i < min(p.name.length, there); i++) {
+      const c = p.name[i]; if (c == ' ') continue
+      const s = i * step, r = sqrt(r0 * r0 + gap * s / PI), a = TAU * (r - r0) / gap - PI / 2 - t / walk * TAU / 8
+      let lit = c == 'x' || c == '1' ? .36 : /[a-z]/.test(c) ? .19 : .1
+      for (const k of calls) lit += .26 * k.amp * exp(-((((t - k.t) * longest * .55 - i) / 9) ** 2))    // each note reads along it
+      dry.save(); dry.globalAlpha = min(1, lit * gone * min(1, (there - i) / 8)); dry.translate(w / 2 + r * cos(a), h / 2 + r * sin(a)); dry.rotate(a + PI / 2); dry.fillText(c, 0, 0); dry.restore()
+    }
+  }
+}
+const grownAs = name => rings.findIndex(r => r.name == name) == 7 ? 10 : rings.findIndex(r => r.name == name)
+
+const draw = (t, dt) => {
+  const idle = track.paused && clock < 1, aim = idle ? {x: 0, y: 4.2, z: 2.4} : look(t), k = 1 - exp(-dt / 2.6); for (const i in eye) eye[i] += (aim[i] - eye[i]) * k
+  const Z = U * eye.z
+  drift(exp(-dt / 1.9), dt * 1.4)
+  if (t >= cut && t - dt < cut) now.fill(0)                                  // gone is gone
+  const alive = s => !(s < cut && t >= cut)
+
+  dry.globalCompositeOperation = 'source-over'; dry.globalAlpha = 1; dry.fillStyle = '#000'; dry.fillRect(0, 0, w, h)
+  dry.globalCompositeOperation = 'lighter'; dry.lineCap = 'round'; dry.lineJoin = 'round'
+  if (!idle) write(t)                                                        // behind everything, turning like a sky
+
+  for (const c of airs) {                                                    // the chord, breathing far behind
+    const u = (t - c.t) / c.d; if (u < 0 || u > 1 || !alive(c.t)) continue
+    const env = min(1, u / .35, (1 - u) / .25), g = min(1, u / .7), [X, Y] = see(0, 0)
+    ;[1, FIFTH, THIRD * REST, REST * FIFTH].forEach((tone, i) => {
+      const r = Z * 21 / key(c.root * tone) ** .8, turn = (t - c.t) * (.05 + .021 * i) * (i % 2 ? -1 : 1) + i
+      for (const [who, a] of [[c.was, 1 - g], [c.air, g]]) {
+        const rgb = heat(who), f = a * env * env * c.amp; ring(who, X, Y, r, turn, 1, rgb, f * .16)
+        if (f > .02) for (let q = i; q < TURN; q += 3) { const [px, py] = rings[who].dots[q]; send(rgb, X + r * (px * cos(turn) - py * sin(turn)), Y + r * (px * sin(turn) + py * cos(turn)), Z * 1.9, f * dt * .11) }
+      }
+    })
+  }
+
+  for (const n of notes) {                                                   // each note, one turn
+    const age = t - n.t; if (age < 0) break; if (age > 7 || !alive(n.t)) continue
+    const back = min(1, age / .5), cool = n.who > 6 ? n.who : 0, strong = n.amp * min(1, age / .03)
+    const lit = strong * (.9 * exp(-age / .55) + .16 * exp(-age / 2.4)), r = Z * 1.05 * (330 / n.hz) ** .55 * (1 + .25 * (1 - exp(-age * 2)))
+    const [X, Y] = see(n.X, n.Y), tone = heat(mix(n.who, cool, min(1, age / 1.6))), part = min(1, age / .22)
+    ring(n.who, X, Y, r, n.turn, 3.4, tone, lit * .3 * (1 - back), part); ring(n.who, X, Y, r, n.turn, 1.3, tone, lit * (1 - back), part)
+    ring(cool, X, Y, r, n.turn, 3.4, tone, lit * .3 * back, part); ring(cool, X, Y, r, n.turn, 1.3, tone, lit * back, part)
+    if (age < 1.2) send(tone, X, Y, r * 2.1, lit * dt * 1.5)
+  }
+
+  for (const s of sparks) {                                                  // and what runs between them
+    const a = s.way; if (t < a[0][0]) break; if (t > a.at(-1)[0] || !alive(a[0][0])) continue
+    let i = 0; while (t >= a[i + 1][0]) i++
+    const u = (t - a[i][0]) / (a[i + 1][0] - a[i][0]), g = u * u * (3 - 2 * u), [X, Y] = see(mix(a[i][1], a[i + 1][1], g), mix(a[i][2], a[i + 1][2], g))
+    const f = s.amp * (1 - i / a.length * .7), rgb = heat(s.who)
+    dry.globalAlpha = min(1, f); dry.fillStyle = `rgb(${rgb.map(round)})`; dry.beginPath(); dry.arc(X, Y, 1.5 * sqrt(eye.z), 0, TAU); dry.fill()
+    send(rgb, X, Y, Z * .5, f * dt * 9)
+  }
+
+  for (const [from, a, b, len] of times) {                                   // time alone
+    const s = t - from; if (s < 0 || s > len) continue
+    const hz = speed(s, a, b, len), env = min(1, s / .3, (len - s) / .5), [X, Y] = see(0, 0), R = Z * 3.6, rgb = heat(0), full = ease(9, 26, hz)
+    const seen = min(.5, .9 / hz), last = []
+    for (let i = 0; i <= 44; i++) {
+      const q = s - i / 44 * seen; if (q < 0) break
+      const f = frac(spin(q, a, b, len)), r = R * (1 + .3 * (f - .5) * 3.46), at = f * TAU - PI / 2, p = [X + r * cos(at), Y + r * sin(at), f]
+      if (i && last[2] > p[2]) { dry.globalAlpha = (1 - full) * env * (1 - i / 45) ** 1.6; dry.lineWidth = 1.8; dry.strokeStyle = `rgb(${rgb})`; dry.setLineDash([]); dry.beginPath(); dry.moveTo(last[0], last[1]); dry.lineTo(p[0], p[1]); dry.stroke() }
+      if (!i) { dry.globalAlpha = (1 - full) * env; dry.fillStyle = '#ffd9c0'; dry.beginPath(); dry.arc(p[0], p[1], 3, 0, TAU); dry.fill(); send(rgb, p[0], p[1], Z * .9, env * dt * 7 * (1 - full)) }
+      ;[last[0], last[1], last[2]] = p
+    }
+    ring(0, X, Y, R, 0, 5, rgb, full * env * .22); ring(0, X, Y, R, 0, 1.6, rgb, full * env * .8)
+  }
+  develop()
+}
+
+// ---- playing ---------------------------------------------------------------
+const open = $('open'), book = $('book')
+let clock = 0, before = 0
+const go = t => { track.currentTime = clock = min(END - .5, max(0, t)); now.fill(0) }
+const toggle = () => track.paused ? track.play().catch(() => {}) : track.pause()
+open.onclick = toggle
+$('more').onclick = () => { book.showModal(); book.scrollTop = 0 }
+$('shut').onclick = () => book.close()
+track.onplay = () => open.classList.add('on')
+track.onpause = track.onended = () => open.classList.remove('on')
+addEventListener('keydown', e => {
+  if (book.open) return
+  if (e.key == ' ' && !e.target.closest('button')) { e.preventDefault(); toggle() }
+  const d = {ArrowRight: 5, ArrowLeft: -5}[e.key]; if (d) go(clock + d)
+})
+const frame = ms => {
+  const dt = min(.1, (ms - before) / 1000); before = ms
+  if (!track.paused) clock += dt
+  if (Math.abs(clock - track.currentTime) > .1) clock = track.currentTime
+  else clock += (track.currentTime - clock) * .06
+  draw(track.paused && clock < 1 ? ms / 1000 % 5 : clock, dt)                // before the first note, time already turns
+  requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)
+}
+</script>
+</body>
+</html>

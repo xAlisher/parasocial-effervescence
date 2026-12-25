@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>When or What</title>
+<meta name="claude:search" content="An audiovisual piece called When or What, for two voices. Thin lines and soft points of light on pure black, computed live from the uncertainty principle in step with the music. Press Listen to start, tap to pause, use the arrow keys to move in time. Headphones recommended. A minimalist music visualizer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono:wght@300;400&display=swap">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:#000;color:#e6e6ea;font:300 14px/1.5 "Spline Sans Mono",ui-monospace,Menlo,monospace}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#open{position:fixed;inset:0;width:100%;border:0;background:none;color:inherit;font:inherit;cursor:pointer;display:grid;place-content:start center;justify-items:center;gap:12px;padding-top:9vh;transition:opacity 1.2s;-webkit-tap-highlight-color:transparent}
+#open h1{font-size:clamp(30px,7vw,52px);font-weight:300;line-height:1.05;letter-spacing:-.04em}
+#open p{max-width:min(40ch,86vw);opacity:.8;text-wrap:pretty}
+#open b{font-weight:400;margin-top:10px;padding:11px 30px;border:1px solid currentColor;border-radius:99px}
+#open.on{opacity:0}
+#open:focus-visible b{outline:2px solid #ff5a3c;outline-offset:4px}
+footer{position:fixed;inset:auto 0 0;padding-bottom:20px;pointer-events:none;opacity:.42;font-size:11px;line-height:1.7;text-align:center;white-space:pre;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<canvas id="sky" role="img" aria-label="Lines and points of light moving with the music"></canvas>
+<button id="open" aria-label="Play or pause"><h1>When or What</h1><p>for two voices</p><p>A sound can know when it is, or what it is, but never both. Every sound and every light here is as exact as nature permits. 255 lines of Csound, 143 lines of JavaScript. No samples, no recorded instruments.</p><p>Headphones, please.</p><b>Listen</b></button>
+<footer id="line"></footer>
+<audio id="track" src="when-or-what.mp3" preload="auto"></audio>
+
+<script>
+{
+// ============================================================================
+//   dt * df = 1 / (4 * pi)
+//   A light may be narrow or it may be low, but its area stays the same.
+//   A short flash is white, because it holds every color.
+//   A long one has a single color. This is not a choice. It is so.
+// ============================================================================
+
+const {sin, cos, PI, exp, abs, sqrt, min, max, floor} = Math
+const STEP = .14, BEGIN = 12, BARS = 105, MIDDLE = .032, FAR = 7.5, BEAT = 4 * STEP, END = 261
+const mix = (a, b, k) => a + (b - a) * k
+
+// ---- the melody, the form, and the one gesture -----------------------------
+const when = [0, 3, 6, 8, 11, 14], order = [0, 3, 2, 4, 1, 5]
+const what = [[50, 65, 69, 72, 76, 69], [53, 64, 67, 72, 69, 76], [45, 64, 67, 72, 79, 64], [55, 62, 69, 74, 67, 72]]
+const form = [[2,0,0,0,0],[3,0,0,0,.5],[4,.6,.4,0,.8],[6,.8,.5,0,1],[6,.9,.7,0,1],[6,.9,.9,.7,1],[6,1,1,1,1],[6,0,0,0,.8],[6,1,1,1,1],[6,1,1,1,1],[6,1,.8,1,1],[6,.9,.9,0,1],[4,.7,0,0,.9],[3,0,0,0,.6],[2,0,0,0,0]]
+const knows = u => { const c = cos(PI * u); return -FAR * Math.sign(c) * abs(c) ** 1.5 }
+
+const bells = [], hits = [], kicks = []
+const bell = (at, blur, key, step) => bells.push({at, blur, key, x: step % 16 / 15, amp: min(6, (MIDDLE / blur) ** .45) * (key < 60 ? 1.5 : 1)})
+for (let n = 0; n < BARS * 6; n++) {
+  const bar = floor(n / 6), h = n % 6, at = BEGIN + (bar * 16 + when[h]) * STEP, k = knows(n / (BARS * 6)), key = what[bar % 4][h], in_ = order[h] < form[floor(bar / 7)][0]
+  if (in_ || k > 0) bell(at, MIDDLE * 2 ** k, key, when[h])
+  if (in_ || k < 0) bell(at + 8 * STEP, MIDDLE * 2 ** -k, key + 12, when[h] + 8)
+  if (h == 0 && bar % 2) bell(at + 5 * STEP, MIDDLE, bar % 4 == 1 ? 88 : 86, 5)
+}
+
+// ---- three in the time of four, starting over on the squares ---------------
+const skin = [[98,.013,1,0],[5200,.00025,.28,8],[4100,.0003,.42,3],[620,.0022,.5,11],[147,.008,.75,1],[5200,.00025,.38,4],[620,.0022,.45,10],[4100,.0003,.28,7],[98,.013,.6,6],[1900,.0007,.62,2],[5200,.00025,.28,9],[6300,.0002,.45,5]]
+for (let bar = 14; bar < BARS; bar++) {
+  const count = bar - 13, root = floor(sqrt(count) + 1e-4), into = count - root * root, many = 3 + 9 * into / (2 * root)
+  skin.forEach(([hz, blur, loud, turn], s) => {
+    const near = form[floor(bar / 7)][hz < 200 ? 2 : 1]
+    if (near && turn < many) hits.push({at: BEGIN + (bar * 12 + s) * 4 * STEP / 3, hz, blur, amp: loud * (into || s ? 1 : 1.25) * near, x: s / 11})
+  })
+}
+for (let n = 0; n < BARS * 4; n++) { const loud = form[floor(n / 28)][3]; if (loud) kicks.push({at: BEGIN + n * BEAT, amp: loud * (n % 2 ? .9 : 1)}) }
+
+// ---- the breath: every heavy step asks for room ----------------------------
+const asks = [...kicks.map(k => [k.at - .02, .95 * k.amp]), ...hits.filter(h => h.hz < 200).map(h => [h.at - .012, .5 * h.amp])].sort((a, b) => a[0] - b[0])
+const room = t => { let hit = 0; for (let i = asks.length; i--;) { const d = t - asks[i][0]; if (d < 0) continue; if (d > 1.5) break; hit = max(hit, asks[i][1] * exp(-d / .24)) } return (1 - min(1, hit)) ** 1.6 }
+
+// ---- color: where a sound stands, and how sure it is -----------------------
+const band = [[1, .13, .07], [1, .42, .10], [.86, .86, .24], [.16, .86, .52], [.16, .50, 1], [.52, .28, 1]]
+const hue = (key, blur) => {
+  const p = max(0, min(4.999, (key - 45) / 46 * 5)), i = floor(p), doubt = 1 / (4 * PI * blur) / (440 * 2 ** ((key - 69) / 12)), white = doubt / (doubt + .25)
+  return [0, 1, 2].map(c => mix(mix(band[i][c], band[i + 1][c], p - i), .92, white))
+}
+for (const b of bells) b.rgb = hue(b.key, b.blur)
+for (const h of hits) { h.key = 69 + 12 * Math.log2(h.hz / 440); h.rgb = hue(h.key, h.blur) }
+
+// ---- light -----------------------------------------------------------------
+const $ = id => document.getElementById(id), sky = $('sky'), track = $('track')
+const gl = sky.getContext('webgl2', {alpha: false, antialias: false, preserveDrawingBuffer: true}); gl.getExtension('EXT_color_buffer_float'); gl.getExtension('EXT_color_buffer_half_float')
+const program = (v, f) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const o = gl.createShader(t); gl.shaderSource(o, '#version 300 es\nprecision highp float;' + s); gl.compileShader(o); gl.attachShader(p, o) } gl.linkProgram(p); return p }
+const LIGHT = program(`
+  layout(location=0) in vec4 a; layout(location=1) in vec3 c; uniform vec2 size; uniform float soft, gain; out vec2 d; out vec3 k; flat out vec2 s;
+  void main() {
+    vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.; vec2 want = sqrt(a.zw * a.zw + soft * soft); s = max(want, vec2(.6));
+    d = q * (s * 3.4 + 1.); k = c * gain * (a.z / want.x) * (a.w / want.y) * (soft > 0. ? soft * .5 : 1.);
+    if (soft > 0.) k = c * gain; gl_Position = vec4((a.xy + d) / size * 2. - 1., 0, 1); gl_Position.y *= -1.;
+  }`, `in vec2 d; in vec3 k; flat in vec2 s; out vec4 o; void main() { vec2 u = d / s; o = vec4(k * exp(-.5 * dot(u, u)), 1); }`)
+const FULL = `out vec2 u; void main() { u = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(u * 2. - 1., 0, 1); }`
+const FADE = program(FULL, `in vec2 u; uniform sampler2D air; uniform float keep; out vec4 o; void main() { o = texture(air, u) * keep; }`)
+const SHOW = program(FULL, `in vec2 u; uniform sampler2D now, air; uniform float t; out vec4 o;
+  float r(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + t) * 43758.5453); }
+  void main() { vec3 c = texture(now, u).rgb + texture(air, u).rgb; c = 1. - exp(-c * 1.25); o = vec4(c + (r(gl_FragCoord.xy) - .5) / 255., 1); }`)
+const at = (p, n) => gl.getUniformLocation(p, n)
+const target = (w, h) => { const x = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, x); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, w, h); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR)
+  const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, x, 0); return {x, f, w, h} }
+const store = gl.createBuffer(), data = new Float32Array(7 * 2000); gl.bindBuffer(gl.ARRAY_BUFFER, store); gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW)
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 28, 0); gl.vertexAttribDivisor(0, 1); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 28, 16); gl.vertexAttribDivisor(1, 1)
+
+let w, h, d, now, air, old
+const fit = () => {
+  d = min(2, devicePixelRatio || 1); w = innerWidth; h = innerHeight; sky.width = w * d; sky.height = h * d
+  for (const o of [now, air, old]) if (o) { gl.deleteTexture(o.x); gl.deleteFramebuffer(o.f) }
+  now = target(sky.width, sky.height); air = target(floor(w / 2), floor(h / 2)); old = target(floor(w / 2), floor(h / 2))
+}
+addEventListener('resize', fit); fit()
+
+let n = 0
+const put = (x, y, sx, sy, rgb, a) => { if (a < .002 || n >= 2000) return; data.set([x, y, sx, sy, rgb[0] * a, rgb[1] * a, rgb[2] * a], n++ * 7) }
+const pour = (to, wide, high, soft, gain) => { gl.bindFramebuffer(gl.FRAMEBUFFER, to.f); gl.viewport(0, 0, to.w, to.h); gl.useProgram(LIGHT); gl.uniform2f(at(LIGHT, 'size'), w, h); gl.uniform1f(at(LIGHT, 'soft'), soft); gl.uniform1f(at(LIGHT, 'gain'), gain); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); gl.disable(gl.BLEND) }
+const wash = (p, textures) => { gl.useProgram(p); textures.forEach(([name, x], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, x); gl.uniform1i(at(p, name), i) }) }
+
+const draw = (t, dt, idle) => {
+  const unit = min(w, h * .62) * .027, free = room(t), body = 1 - .035 * (1 - free), breath = .3 + .7 * free; n = 0
+  const X = x => w / 2 + (x - .5) * min(w, h) * .84 * body, Y = key => h * (.5 + (.36 - .74 * (key - 45) / 46) * body)
+  const shape = blur => [unit * (blur / MIDDLE) ** .62, unit * (MIDDLE / blur) ** .62]         // one grows as the other shrinks
+  if (idle) { const k = 6.5 * sin(t * .35), s = shape(MIDDLE * 2 ** k); put(w / 2, h * .68, s[0], s[1], hue(57 + 9 * sin(t * .13), MIDDLE * 2 ** k), .9) }
+  else {
+    for (const b of bells) {
+      const q = t - b.at, s = q < 0 ? max(b.blur, .012) : max(b.blur, .15); if (abs(q) > 5 * s) continue
+      const [sx, sy] = shape(b.blur); put(X(b.x), Y(b.key), sx, sy, b.rgb, min(1.7, b.amp * mix(.62, 1.5, exp(-((Math.log2(b.blur / MIDDLE) / 3.2) ** 2)))) * exp(-q * q / (4 * s * s)) * breath)
+    }
+    for (const k of hits) {
+      const q = t - k.at; if (q < -.03 || q > .5) continue
+      const [sx, sy] = shape(k.blur), s = q < 0 ? .012 : max(k.blur * 4, .09)
+      put(X(k.x), Y(min(101, k.key)), sx, sy, k.rgb, k.amp * 1.05 * exp(-q * q / (4 * s * s)))
+    }
+    for (const k of kicks) { const q = t - k.at; if (q > -.05 && q < .7) put(w / 2, Y(44), unit * 6, unit * 6, [.8, .10, .06], k.amp * .26 * exp(-(q * q) / (4 * (q < 0 ? .02 : .1) ** 2))) }
+    // Left and right each hold one low light. Where they agree, it comes to a point.
+    const round = form[max(0, min(14, floor((t - BEGIN) / (112 * STEP))))][4] * min(1, max(0, t - BEGIN)), phase = 2 * PI * (t - BEGIN) / BEAT
+    let agree = 0; for (let i = 1, g = 1, all = 0; i <= 12; i++, g *= .7) { all += g; agree += g * cos(i * phase); if (i == 12) agree = max(0, agree / all) }
+    pulse += (round - pulse) * (1 - exp(-dt / 2))
+    const wide = mix(14, 2.2, agree); put(w / 2, Y(44), unit * wide, unit * 1.6 * 2.2 / wide * 2, [1, .14, .06], pulse * free * mix(.32, .85, agree))
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, store); gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, n * 7)
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, now.f); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); pour(now, w, h, 0, 1)
+  ;[air, old] = [old, air]; gl.bindFramebuffer(gl.FRAMEBUFFER, air.f); gl.viewport(0, 0, air.w, air.h); wash(FADE, [['air', old.x]]); gl.uniform1f(at(FADE, 'keep'), exp(-dt / 1.25)); gl.drawArrays(gl.TRIANGLES, 0, 3)
+  pour(air, w, h, unit * 1.3, dt * 1.25)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, sky.width, sky.height); wash(SHOW, [['now', now.x], ['air', air.x]]); gl.uniform1f(at(SHOW, 't'), t % 1); gl.drawArrays(gl.TRIANGLES, 0, 3)
+
+  const k = knows(min(1, max(0, (t - BEGIN) / (BARS * 16 * STEP)))), tell = b => `${b.toPrecision(3)} s · ${(1 / (4 * PI * b)).toPrecision(3)} Hz`
+  $('line').textContent = idle ? '' : tell(MIDDLE * 2 ** k) + '\n' + tell(MIDDLE * 2 ** -k)
+}
+let pulse = 0
+
+// ---- playing ---------------------------------------------------------------
+const open = $('open')
+let clock = 0, before = 0
+const go = t => { track.currentTime = clock = min(END - .5, max(0, t)) }
+const toggle = () => track.paused ? track.play().catch(() => {}) : track.pause()
+open.onclick = toggle
+track.onplay = () => open.classList.add('on')
+track.onpause = track.onended = () => open.classList.remove('on')
+addEventListener('keydown', e => {
+  if (e.key == ' ' && e.target != open) { e.preventDefault(); toggle() }
+  const d = {ArrowRight: 5, ArrowLeft: -5}[e.key]; if (d) go(clock + d)
+})
+const frame = ms => {
+  const dt = min(.1, (ms - before) / 1000); before = ms
+  if (!track.paused) clock += dt
+  if (abs(clock - track.currentTime) > .1) clock = track.currentTime
+  else clock += (track.currentTime - clock) * .06
+  const idle = track.paused && clock < 1
+  draw(idle ? ms / 1000 : clock, dt, idle)
+  requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)
+}
+</script>
+</body>
+</html>
