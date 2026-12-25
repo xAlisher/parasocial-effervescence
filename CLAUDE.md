@@ -32,10 +32,10 @@ You did not live through the first session. These notes and the code are what is
 
 ## Next steps, agreed
 
-1. He listens to the masters on good monitors, and may compare track 01 with his own Ozone master.
-2. Publish on GitHub as `parasocial-effervescence`, code MIT, music and films CC BY-SA 4.0. Ask before anything becomes public. WAV and MP4 go to Releases.
-3. Website at `effervescence.alisher.xyz` from the same repo. The front page is ready.
-4. A last card for the film of track 01: "If you prefer reading", with a QR code to the website. Test the QR code against the live address first.
+1. The repo is public and the website is live at `effervescence.alisher.xyz`, from `main`. A push changes the website, so push only finished work.
+2. The film of track 01 is final. It ends with a QR code to the website and the name of the album.
+3. A track about gravity is in work. It joins the album when Alisher says that it is finished.
+4. Films for tracks 02 and 03. WAV and MP4 go to Releases.
 
 ## How to build
 

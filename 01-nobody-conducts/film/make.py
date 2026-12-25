@@ -1,5 +1,5 @@
 # Turns the page into a film: the same picture, but the clock is stepped by hand.
-import base64
+import base64, qrcode
 s=open('../index.html').read()
 js=s[s.index("<script>\n")+9:s.index("</script>")]
 def r(a,b):
@@ -50,7 +50,8 @@ const glow = (g, img, x, y, r, a) => { if (g === wet) { if (a > 1e-5) splat(img.
 r("g.fillStyle = f; g.fillRect(0, 0, 128, 128); return c","g.fillStyle = f; g.fillRect(0, 0, 128, 128); c.rgb = hue.split(',').map(Number); return c")
 js=js[:js.index("// ---- time ---")]+r"""
 for (const _ of live());
-const D = 9.5, N = 5.5, V = 241.5, C = 8            // description, name, the piece, credits
+const D = 9.5, N = 5.5, V = 241.5, C = 8, Q = 11    // description, name, the piece, credits, the door
+const CODE = 'QRCODE'.split(' ')
 const say = (lines, size, y, lead, a) => {
   dry.globalCompositeOperation = 'source-over'; dry.globalAlpha = max(0, a); dry.fillStyle = '#dfe9d8'
   dry.textAlign = 'center'; dry.font = `300 ${size}px Spline, "DejaVu Sans Mono", monospace`
@@ -58,7 +59,7 @@ const say = (lines, size, y, lead, a) => {
 }
 const black = a => { dry.globalCompositeOperation = 'source-over'; dry.globalAlpha = a; dry.fillStyle = '#000'; dry.fillRect(0, 0, w, h); dry.globalAlpha = 1 }
 const inout = (t, len, f = .9) => ease(0, f, t) * (1 - ease(len - f, len, t))
-window.TOTAL = D + N + V + C
+window.TOTAL = D + N + V + C + Q
 window.paint = T => {
   if (T < D) { black(1); say(['Sound and light solve', 'the same equation, written by', 'Yoshiki Kuramoto in 1975.', '', '298 lines of Csound,', '192 lines of JavaScript.', '', 'No samples,', 'no recorded instruments.'], 14.5, 228, 24, .9 * inout(T - .4, D - .8)); return }
   T -= D
@@ -70,11 +71,20 @@ window.paint = T => {
     if (T > V - 2) black(ease(V - 2, V - .1, T)); return
   }
   T -= V
-  black(1); say(['Written in code by Claude', 'Directed by Alisher', '', 'after Yoshiki Kuramoto'], 14.5, 286, 28, .9 * inout(T - .5, C - .7))
+  if (T < C) { black(1); say(['Written in code by Claude', 'Directed by Alisher', '', 'after Yoshiki Kuramoto'], 14.5, 286, 28, .9 * inout(T - .5, C - .7)); return }
+  T -= C
+  const a = inout(T - .2, Q - .5), m = 5, size = (CODE.length + 8) * m, x = (w - size) / 2, y = 196
+  black(1)
+  dry.globalAlpha = a; dry.fillStyle = '#dfe9d8'; dry.beginPath(); dry.roundRect(x, y, size, size, 8); dry.fill(); dry.fillStyle = '#000'
+  CODE.forEach((row, j) => [...row].forEach((c, i) => { if (c == '1') dry.fillRect(x + (i + 4) * m, y + (j + 4) * m, m, m) }))
+  dry.globalAlpha = 1
+  say(['Parasocial Effervescence'], 20, 428, 0, a); say(['effervescence.alisher.xyz'], 14.5, 458, 0, .82 * a)
 }
 window.shoot = (from, n) => { const o = []; for (let i = 0; i < n; i++) { paint((from + i) / 60); o.push(sky.toDataURL('image/jpeg', .95).slice(23)) } return o }
 window.warm = (from, n) => { for (let i = from - n; i < from; i++) paint(i / 60) }
 }
 """
+code=qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M,border=0); code.add_data('https://effervescence.alisher.xyz'); code.make(fit=True)
+js=js.replace('QRCODE',' '.join(''.join('1' if c else '0' for c in row) for row in code.get_matrix()))
 font=lambda f:base64.b64encode(open('font/package/files/'+f,'rb').read()).decode()
 open('film.html','w').write('<!DOCTYPE html><meta charset="utf-8"><style>@font-face{font-family:Spline;font-weight:300;src:url(data:font/woff2;base64,'+font('spline-sans-mono-latin-300-normal.woff2')+')}body{margin:0;font-family:Spline}</style><canvas id="sky"></canvas><i id="line">.</i><script>'+js+'</script>')
