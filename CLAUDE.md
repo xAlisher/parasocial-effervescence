@@ -30,7 +30,7 @@ You did not live through the first session. These notes and the code are what is
 
 The poem page of track 03 can be copied from track 02: change the title, the file name and the colours.
 
-`index.html` in the root is the front page of the album. Each row shows a small light: what the track does before anybody listens. When you add a track, add its row and its light.
+`index.html` in the root is the front page of the album. It has one quiet block for each track and no script. It had small live previews, and Alisher removed them. When you add a track, add its block.
 
 ## Next steps, agreed
 
