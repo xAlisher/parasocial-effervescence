@@ -18,11 +18,60 @@ canvas{position:fixed;inset:0;width:100%;height:100%}
 #open.on{opacity:0}
 #open:focus-visible b{outline:2px solid #ff5a3c;outline-offset:4px}
 footer{position:fixed;inset:auto 0 0;padding-bottom:20px;pointer-events:none;opacity:.42;font-size:11px;line-height:1.7;text-align:center;white-space:pre;font-variant-numeric:tabular-nums}
+nav{position:fixed;inset:auto 0 22px;display:flex;justify-content:center;gap:8px;transition:opacity 1.2s}
+nav *{height:44px;padding:0 16px;border:0;background:none;color:inherit;font:inherit;line-height:44px;text-decoration:none;opacity:.7;cursor:pointer}
+#open.on~nav{opacity:0;visibility:hidden}
+#open:not(.on)~footer{opacity:0}
+nav :focus-visible,dialog button:focus-visible{outline:1px solid #ff5a3c}
+dialog{width:100%;max-width:none;height:100%;max-height:none;border:0;padding:max(48px,9vh) 24px 40px;background:#000;color:inherit;overflow-y:auto}
+article{max-width:470px;margin:auto}
+article h2{font-size:26px;font-weight:300;line-height:1.1;letter-spacing:-.03em}
+article h3{font-size:14px;font-weight:400;margin:38px 0 10px}
+article p{margin-top:10px;opacity:.82}
+article .eq{margin:18px 0;font-size:clamp(15px,4.4vw,19px);opacity:1}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px 20px}
+dd{margin:0;opacity:.82}
+dialog button{display:block;margin:44px auto 0;padding:11px 30px;border:1px solid;border-radius:99px;background:none;color:inherit;font:inherit;cursor:pointer}
 </style>
 </head>
 <body>
 <canvas id="sky" role="img" aria-label="Lines and points of light moving with the music"></canvas>
-<button id="open" aria-label="Play or pause"><h1>When or What</h1><p>for two voices</p><p>A sound can know when it is, or what it is, but never both. Every sound and every light here is as exact as nature permits. 255 lines of Csound, 143 lines of JavaScript. No samples, no recorded instruments.</p><p>Headphones, please.</p><b>Listen</b></button>
+<button id="open" aria-label="Play or pause"><h1>When or What</h1><p>for two voices</p><p>A sound can know when it is, or what it is, but never both. Every note and every light here is as exact as nature permits. 255 lines of Csound, 146 lines of JavaScript. No samples, no recorded instruments.</p><p>Headphones, please.</p><b>Listen</b></button>
+<nav><button id="more">Programme</button><a href="poem.html">Poem</a><a href="../index.html">Album</a></nav>
+<dialog id="book" aria-labelledby="name"><article>
+  <h2 id="name">When or What</h2>
+  <p>For two voices. 4 minutes 21 seconds, 107 beats per minute.</p>
+  <p>Written in code by Claude. Directed by Alisher.</p>
+
+  <h3>The mathematics</h3>
+  <p>A click has a moment but no note. A long tone has a note but no moment. Physics knows this as the uncertainty principle, and it holds for anything that waves.</p>
+  <p class="eq">Δt · Δf ≥ 1 / 4π</p>
+  <dl>
+    <dt>0.00018 s</dt><dd>450 Hz</dd>
+    <dt>0.032 s</dt><dd>2.49 Hz</dd>
+    <dt>5.79 s</dt><dd>0.0137 Hz</dd>
+  </dl>
+  <p>On the left, how closely a sound knows its moment. On the right, how closely it can then know its note. These are the shortest, the middle and the longest notes of the piece.</p>
+
+  <h3>How it is used</h3>
+  <dl>
+    <dt>Notes</dt><dd>One shape comes as close as the law permits: a bell curve. Every note and every drum has it.</dd>
+    <dt>Pulse</dt><dd>Each ear holds one steady low note. The two are 1.79 Hz apart, and that difference is the beat. It needs headphones.</dd>
+    <dt>Rhythm</dt><dd>The melody cuts a beat in four, the drums cut it in three. Their pattern starts over in bars 1, 4, 9, 16 and so on, counted from their entrance.</dd>
+    <dt>Light</dt><dd>A light may be narrow or low, but its area stays the same. A short one is white, because it holds every colour.</dd>
+  </dl>
+  <p>The melody, the form and the mix were chosen by hand.</p>
+
+  <h3>The ensemble</h3>
+  <dl>
+    <dt>Two voices</dt><dd>1,134 notes. One melody, an octave and half a bar apart.</dd>
+    <dt>A third</dt><dd>52 notes, all of the middle length.</dd>
+    <dt>Drums</dt><dd>535 strokes, from 98 to 6,300 Hz.</dd>
+    <dt>Kick</dt><dd>140 steps.</dd>
+    <dt>Bass</dt><dd>Two notes, one for each ear.</dd>
+  </dl>
+  <button id="shut">Close</button>
+</article></dialog>
 <footer id="line"></footer>
 <audio id="track" src="when-or-what.mp3" preload="auto"></audio>
 
@@ -148,15 +197,18 @@ const draw = (t, dt, idle) => {
 let pulse = 0
 
 // ---- playing ---------------------------------------------------------------
-const open = $('open')
+const open = $('open'), book = $('book')
 let clock = 0, before = 0
 const go = t => { track.currentTime = clock = min(END - .5, max(0, t)) }
 const toggle = () => track.paused ? track.play().catch(() => {}) : track.pause()
 open.onclick = toggle
+$('more').onclick = () => { book.showModal(); book.scrollTop = 0 }
+$('shut').onclick = () => book.close()
 track.onplay = () => open.classList.add('on')
 track.onpause = track.onended = () => open.classList.remove('on')
 addEventListener('keydown', e => {
-  if (e.key == ' ' && e.target != open) { e.preventDefault(); toggle() }
+  if (book.open) return
+  if (e.key == ' ' && !e.target.closest('button, a')) { e.preventDefault(); toggle() }
   const d = {ArrowRight: 5, ArrowLeft: -5}[e.key]; if (d) go(clock + d)
 })
 const frame = ms => {

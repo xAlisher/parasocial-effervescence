@@ -22,6 +22,7 @@ The melody, the form and the mix were chosen by hand.
 
 - `when-or-what.csd` is the music, for Csound 6.18.
 - `index.html` is the light. A light may be narrow or low, but its area stays the same. A short flash is white, a long one has a single colour.
+- `poem.html` reads the comments of the music file as a poem. It needs a web server: `python3 -m http.server`.
 
 ## Play it
 

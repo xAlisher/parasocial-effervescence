@@ -15,7 +15,7 @@
 ;   It is true of light, of electrons, and of anything that waves.
 ;
 ;   One shape comes as close as the law permits: a bell curve.
-;   Every sound here has that shape. The product never changes.
+;   Every note and every drum here has that shape.
 ;
 ; ============================================================================
 <CsOptions>
