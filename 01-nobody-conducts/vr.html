@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nobody Conducts, in VR</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono:wght@300;400&display=swap">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:#000;color:#dfe9d8;font:300 14px/1.5 "Spline Sans Mono",ui-monospace,Menlo,monospace}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#open{position:fixed;inset:0;width:100%;border:0;background:none;color:inherit;font:inherit;cursor:pointer;display:grid;place-content:start center;justify-items:center;gap:12px;padding-top:9vh;transition:opacity 1.2s;-webkit-tap-highlight-color:transparent}
+#open h1{font-size:clamp(30px,7vw,52px);font-weight:300;line-height:1.05;letter-spacing:-.04em}
+#open p{max-width:min(40ch,86vw);opacity:.8;text-wrap:pretty}
+#open b{font-weight:400;margin-top:10px;padding:11px 30px;border:1px solid currentColor;border-radius:99px}
+#open.on{opacity:0}
+#open:focus-visible b{outline:2px solid #ff7a9a;outline-offset:4px}
+nav{position:fixed;inset:auto 0 46px;display:flex;justify-content:center;gap:8px;transition:opacity 1.2s}
+nav a{height:44px;padding:0 16px;color:inherit;line-height:44px;text-decoration:none;opacity:.7}
+#open.on~nav{opacity:0;visibility:hidden}
+</style>
+</head>
+<body>
+<canvas id="sky" role="img" aria-label="Points of light around you, moving with the music"></canvas>
+<button id="open" aria-label="Enter, or pause"><h1>Nobody Conducts</h1><p>for 32 fireflies, in VR</p><p>Sound and light solve the same equation, written by Yoshiki Kuramoto in 1975. 298 lines of Csound, 273 lines of JavaScript. No samples, no recorded instruments.</p><p id="how">Without a headset, drag to look around.</p><b id="go">Listen</b></button>
+<nav><a href="index.html">Flat</a><a href="../index.html">Album</a></nav>
+<audio id="track" src="nobody-conducts.mp3" preload="auto"></audio>
+
+<script>
+{
+// ============================================================================
+//   The same small universe, run a third time. Now you are in it.
+//   One unit is one metre, and your eyes are the origin.
+// ============================================================================
+
+const {sin, cos, PI, sqrt, atan2, exp, min, max, floor, hypot} = Math
+const TAU = 2 * PI, PHI = (1 + sqrt(5)) / 2, BAR = 2.4, GAMMA = 0.03
+const KR = 1500, FPS = 100, END = 242
+const frac = x => x - floor(x), mix = (a, b, k) => a + (b - a) * k
+const ease = (a, b, x) => (x = min(1, max(0, (x - a) / (b - a))), x * x * (3 - 2 * x))
+
+// ---- K(t): the only gesture ------------------------------------------------
+const when = [0, 8, 88, 124, 127, 142, 156, 194, 202, 242]
+const much = [.02, .02, 9, 9, .02, .02, 9, 9, .02, .02]
+const listening = t => {
+  let i = 0; while (i < 8 && t >= when[i + 1]) i++
+  return much[i] * (much[i + 1] / much[i]) ** min(1, (t - when[i]) / (when[i + 1] - when[i]))
+}
+
+// ---- the four swarms: how many, how they gather, when they wake ------------
+const swarms = [
+  {n: 4,  m: 1,  wake: 6,  ring: .34, size: 1.7, hue: '255,184,112', tail: 1.1},
+  {n: 6,  m: 6,  wake: 0,  ring: .62, size: 1.0, hue: '150,240,214', tail: .8},
+  {n: 12, m: 8,  wake: 2,  ring: .90, size: 1.2, hue: '214,255,110', tail: .45},
+  {n: 10, m: 16, wake: 26, ring: 1.16, size: .6, hue: '240,250,226', tail: .14}]
+let at = 0
+for (const s of swarms) {
+  s.at = at; at += s.n
+  s.seat  = Array.from({length: s.n}, (_, i) => frac((i + 1) * PHI))
+  s.phase = s.seat.map((_, i) => frac((i + 1) * PHI + s.m / 7))
+  s.born  = s.seat.map((_, i) => (1 + GAMMA * Math.tan(PI * (.08 + .84 * frac((i + 1) * PHI * PHI + .5) - .5))) / BAR)
+}
+
+// ---- the night, remembered: 32 phases, then what they know only together ---
+const R = 32, PSI = 36, CHORD = 37, KNOCK = 38, HARD = 39, LUNG = 40, WE = 41, W = 42
+const night = new Float32Array(W * (END * FPS + 2))
+let known = 0                                        // frames already lived
+
+const live = function* (heard) {
+  let R1 = 0, psi1 = 0, chord = 0, bars = 0, since = 0, rest = 0, beat = 0, knock = -9, hard = 0, us = 0, lung = 1, we = 0
+  for (let c = 0; c <= END * KR; c++) {
+    const t = c / KR, K = listening(t), row = c % (KR / FPS) ? -1 : c / (KR / FPS) * W
+    let unity = 0
+    for (const s of swarms) {
+      let x = 0, y = 0
+      for (const p of s.phase) { x += cos(TAU * s.m * p) / s.n; y += sin(TAU * s.m * p) / s.n }
+      const r = hypot(x, y), psi = atan2(y, x)
+      if (s.m == 1) { R1 = r; psi1 = psi }
+      s.r = r; unity += ease(.45, .97, r) / 4
+      for (let i = 0; i < s.n; i++) {                // lean, and glow
+        const a = TAU * s.phase[i]
+        const lean = r * sin(psi - s.m * a) + R1 * sin(s.m * (psi1 - a))
+        s.phase[i] += (s.born[i] + K * lean / (TAU * s.m)) / KR
+        if (s.phase[i] >= 1) { s.phase[i]--; heard?.(t, s.m, i) }
+        if (row >= 0) night[row + s.at + i] = s.phase[i]
+      }
+    }
+    const cycle = frac(psi1 / TAU + 1), groove = swarms[3].r, b = floor(cycle * 4)
+    since += 1 / KR; rest += 1 / KR
+    if (frac(cycle + .04) < .2 && since > BAR / 2) { since = 0; if (R1 > .6) chord = floor(++bars / 2) % 8 }
+    if (b != beat && rest > BAR / 8 && groove > .6) { rest = 0; knock = t; hard = (groove - .6) / .4 * (b % 2 ? .72 : 1) }
+    beat = b
+    us += (R1 * R1 - us) / (KR * 1.1); we += (unity - we) / (KR * 2.2)
+    const duck = 1 - .38 * hard * exp(-(t - knock) * 16)
+    lung += ((us * (.55 + .95 * sin(PI * cycle) ** 2) + (1 - us) * 1.25) * duck - lung) / (KR * .06)
+    if (row >= 0) {
+      swarms.forEach((s, j) => night[row + R + j] = s.r)
+      night.set([psi1, chord, knock, hard, lung, we], row + PSI)
+      known = row / W; yield
+    }
+  }
+}
+
+// ---- where they are --------------------------------------------------------
+// Alone, each one keeps its own small circle somewhere around you.
+// Together they are a wheel ahead of you, and its rim leans toward you.
+const WHEEL = 2.6, AHEAD = 5, SMALL = .35
+for (const [j, s] of swarms.entries()) s.home = s.seat.map((seat, i) => {
+  const u = frac((s.at + i + 1) * PHI) * 2 - 1, side = Math.sign(u) * Math.abs(u) ** 1.25 * PI * .92
+  const away = 2.2 + 2.6 * frac(seat * 5 + j * .3), high = -.9 + 2.4 * frac((s.at + i + 1) * Math.SQRT2)
+  return [away * sin(side), high, -away * cos(side)]
+})
+
+const at_ = t => { const f = min(known - 2, max(0, t * FPS)), row = floor(f) * W, k = f - floor(f); return [row, k] }
+const know = (t, i) => { const [row, k] = at_(t); return mix(night[row + i], night[row + W + i], k) }
+const phase = (t, i) => { const [row, k] = at_(t), a = night[row + i]; let b = night[row + W + i]; if (b < a - .5) b++; return frac(mix(a, b, k)) }
+
+const pulse = (t, ring) => {
+  const [row] = at_(t), s = max(0, t - night[row + KNOCK] - ring * .05)
+  return night[row + HARD] * (1 - exp(-s * 34)) * exp(-s * 4.6) * cos(s * TAU * .9)
+}
+
+const place = (s, i, p, r, we, body, out) => {
+  const a = TAU * p, seat = s.seat[i], lost = 1 - r, k = ease(.12, .85, we), home = s.home[i]
+  const far = s.ring * (1 + (seat - .5) * 1.3 * lost) * body * out
+  const x = far * sin(a), y = far * cos(a), z = lost * (frac(seat * 5) - .25) * 1.5
+  return [
+    mix(home[0] + SMALL * out * sin(a) * cos(s.at + i), x * WHEEL, k),
+    mix(home[1] + SMALL * out * cos(a), y * WHEEL, k),
+    mix(home[2] + SMALL * out * sin(a) * sin(s.at + i), far * far - AHEAD + z, k)]
+}
+
+// The stranger does not circle the others. It circles you, and is dark behind you.
+const stranger = t => {
+  const p = (t - 52) / (BAR * PHI), step = floor(p + .5), deg = 1 + floor(8 * frac(step * PHI))
+  const life = min(ease(52, 64, t), 1 - ease(232, 240, t)), a = TAU * p
+  const far = 2.3 + (deg - 4.5) * .06, high = .5 * sin(TAU * t / (BAR * PHI ** 5)) + .2 * cos(a)
+  return [far * sin(a), high, -far * cos(a), p < 0 ? 0 : life * sin(PI * frac(p + .5)) ** .8]
+}
+
+// ---- light: every light is a soft disc that faces the eye, or a thread -------
+const $ = id => document.getElementById(id), sky = $('sky')
+const gl = sky.getContext('webgl2', {antialias: false, alpha: false, xrCompatible: true})
+const shader = (type, code) => { const s = gl.createShader(type); gl.shaderSource(s, '#version 300 es\nprecision highp float;' + code); gl.compileShader(s); return s }
+const program = (vertex, fragment) => {
+  const p = gl.createProgram(); gl.attachShader(p, shader(gl.VERTEX_SHADER, vertex)); gl.attachShader(p, shader(gl.FRAGMENT_SHADER, fragment))
+  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw gl.getProgramInfoLog(p); return p
+}
+const lights = program(`
+  layout(location=0) in vec2 c; layout(location=1) in vec4 a; layout(location=2) in vec4 b; layout(location=3) in vec4 ink;
+  uniform mat4 eye, lens; out vec2 o; out vec4 i;
+  void main() {
+    vec3 p = (eye * vec4(a.xyz, 1)).xyz, d = normalize(p), at; o = c; i = ink;
+    if (b.w > .5) {
+      vec3 q = (eye * vec4(b.xyz, 1)).xyz, side = normalize(cross(q - p + 1e-5, d));
+      at = mix(p, q, c.x * .5 + .5) + side * c.y * a.w; o.x = 0.;
+    } else {
+      vec3 r = normalize(cross(vec3(0, 1, 0), d));
+      at = p + (r * c.x + cross(d, r) * c.y) * a.w; i.a *= smoothstep(.25, .7, length(p));
+    }
+    gl_Position = lens * vec4(at, 1);
+  }`, `
+  in vec2 o; in vec4 i; out vec4 light;
+  void main() {
+    float d = length(o), v = mix(1., .95, clamp(d / .07, 0., 1.));
+    v = mix(v, .42, clamp((d - .07) / .06, 0., 1.)); v = mix(v, .13, clamp((d - .13) / .17, 0., 1.));
+    v = mix(v, .03, clamp((d - .3) / .3, 0., 1.)); v = mix(v, 0., clamp((d - .6) / .4, 0., 1.));
+    float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)) + i.a * 91.) * 43758.5453) - .5;
+    light = vec4(i.rgb * i.a * v + grain * step(.0004, i.a * v) / 255., 1);
+  }`)
+const words = program(`
+  layout(location=0) in vec2 c; uniform mat4 eye, lens; out vec2 o;
+  void main() { o = c * .5 + .5; gl_Position = lens * eye * vec4(c * vec2(.8, .04) + vec2(0, -1.25), -2.6, 1); }`, `
+  in vec2 o; out vec4 light; uniform sampler2D page;
+  void main() { light = vec4(texture(page, vec2(o.x, 1. - o.y)).rgb * .42, 1); }`)
+const eyes = [lights, words].map(p => ['eye', 'lens'].map(n => gl.getUniformLocation(p, n)))
+
+const MOST = 6000, sheet = new Float32Array(MOST * 12), corners = gl.createBuffer(), crowd = gl.createBuffer()
+gl.bindBuffer(gl.ARRAY_BUFFER, corners); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
+gl.bindBuffer(gl.ARRAY_BUFFER, crowd); gl.bufferData(gl.ARRAY_BUFFER, sheet.byteLength, gl.DYNAMIC_DRAW)
+for (const i of [1, 2, 3]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 48, (i - 1) * 16); gl.vertexAttribDivisor(i, 1) }
+gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.disable(gl.DEPTH_TEST)
+
+const text = document.createElement('canvas').getContext('2d'); text.canvas.width = 1280; text.canvas.height = 64
+gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+
+let count = 0, said = ''
+for (const s of swarms) s.ink = s.hue.split(',').map(v => v / 255)
+const rose = [1, .48, .6]
+const put = (p, size, ink, a, q) => {
+  if (a < .003 || count == MOST) return
+  sheet.set([p[0], p[1], p[2], size, q ? q[0] : 0, q ? q[1] : 0, q ? q[2] : 0, q ? 1 : 0, ink[0], ink[1], ink[2], min(1, a)], count++ * 12)
+}
+
+// ---- one moment of the night, for both eyes ----------------------------------
+for (const [j, every] of [30, 45, 100, 100].entries()) swarms[j].step = 1 / every      // the fast ones leave closer prints
+const compose = t => {
+  count = 0
+  const lung = know(t, LUNG)
+  swarms.forEach((s, j) => {
+    for (let i = 0; i < s.n; i++) {
+      const seat = s.seat[i], wake = s.wake + 24 * seat, sleep = 202 + 22 * seat
+      const here = t => ease(wake, wake + 3, t) * (1 - ease(sleep, sleep + 4, t))
+      const played = (t, p) => { const fired = t - p * BAR; return fired > wake && fired < sleep ? exp(-p * BAR / s.tail) : 0 }
+      const p = phase(t, s.at + i), we = know(t, WE), beat = pulse(t, s.ring), now = played(t, p), size = .2 * s.size
+      if (here(t) > 0) put(place(s, i, p, ease(.4, .98, know(t, R + j)), we, 1 + .32 * beat, 1), size * (1 + .9 * beat) * (1 + 1.5 * now), s.ink, here(t) * (.34 + .5 * beat + now))
+      // the reverb: what this light has just been, drifting outward
+      for (let age = s.step - t % s.step; age < 3; age += s.step) {
+        const then = t - age; if (then < 0) break
+        const p = phase(then, s.at + i), was = played(then, p); if (was < .02) continue
+        const we = know(then, WE), a = here(then) * was * s.step * mix(1, 4.2, we) * exp(-age / mix(1.5, .75, we)) * .72 * lung
+        if (a > .003) put(place(s, i, p, ease(.4, .98, know(then, R + j)), we, 1 + .32 * pulse(then, s.ring), 1 + .16 * age), size * mix(1.5, 2.4, we), s.ink, a)
+      }
+    }
+  })
+  let last
+  for (let i = 60; i >= 0; i--) {
+    const o = stranger(t - i * .03)
+    if (last && o[3] > .15 && last[3] > .15) put(last, .012, rose, (o[3] - .15) * (1 - i / 61) * .8, o)
+    last = o; if (!i) put(o, .42, rose, o[3])
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, crowd); gl.bufferSubData(gl.ARRAY_BUFFER, 0, sheet, 0, count * 12)
+  const line = `θ′ = ω + ${listening(t).toFixed(2)} · ${know(t, R).toFixed(2)} · sin(ψ − θ)`
+  if (line != said) {
+    said = line; text.fillStyle = '#000'; text.fillRect(0, 0, 1280, 64); text.fillStyle = '#dfe9d8'; text.textAlign = 'center'
+    text.font = '300 40px "Spline Sans Mono",monospace'; text.fillText(line, 640, 46)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, text.canvas)
+  }
+}
+const show = (eye, lens) => {
+  gl.useProgram(lights); gl.uniformMatrix4fv(eyes[0][0], false, eye); gl.uniformMatrix4fv(eyes[0][1], false, lens)
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count)
+  gl.useProgram(words); gl.uniformMatrix4fv(eyes[1][0], false, eye); gl.uniformMatrix4fv(eyes[1][1], false, lens)
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+}
+
+// ---- time ------------------------------------------------------------------
+const track = $('track'), open = $('open'), life = live()
+let clock = 0, before = 0, session = null, space = null, turn = 0, nod = 0, headset = false
+
+const tick = ms => {
+  const dt = min(.1, (ms - before) / 1000); before = ms
+  for (const until = performance.now() + (session ? 3 : 9); performance.now() < until && !life.next().done;);
+  if (!track.paused) clock += dt
+  if (Math.abs(clock - track.currentTime) > .1) clock = track.currentTime
+  else clock += (track.currentTime - clock) * .06
+  if (known > 2) compose(track.paused && clock < 1 && !session ? 20 + ms / 1000 % 14 : clock)
+}
+
+const flat = ms => {                                 // a window, for those without a headset
+  if (session) return
+  tick(ms)
+  const d = min(2, devicePixelRatio || 1), w = floor(innerWidth * d), h = floor(innerHeight * d)
+  if (sky.width != w || sky.height != h) { sky.width = w; sky.height = h }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT)
+  const f = 1.1 * max(1, w / h * .75), n = .05, [a, b, c, e] = [cos(turn), sin(turn), cos(nod), sin(nod)]
+  show(new Float32Array([a, b * e, -b * c, 0, 0, c, e, 0, b, -a * e, a * c, 0, 0, 0, 0, 1]), new Float32Array([f * h / w, 0, 0, 0, 0, f, 0, 0, 0, 0, -1, -1, 0, 0, -2 * n, 0]))
+  requestAnimationFrame(flat)
+}
+
+const inside = (ms, moment) => {                     // the headset
+  session.requestAnimationFrame(inside); tick(ms)
+  const pose = moment.getViewerPose(space), layer = session.renderState.baseLayer
+  gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT)
+  if (pose) for (const view of pose.views) {
+    const v = layer.getViewport(view); gl.viewport(v.x, v.y, v.width, v.height)
+    show(view.transform.inverse.matrix, view.projectionMatrix)
+  }
+}
+
+const toggle = () => track.paused ? track.play().catch(() => {}) : track.pause()
+const enter = async () => {
+  track.play().catch(() => {})
+  try { session = await navigator.xr.requestSession('immersive-vr') } catch { return }
+  await gl.makeXRCompatible()
+  session.updateRenderState({baseLayer: new XRWebGLLayer(session, gl, {antialias: false, depth: false, framebufferScaleFactor: 1.2})})
+  space = await session.requestReferenceSpace('local')
+  session.onselect = toggle                          // the trigger, or a pinch, is a pause
+  session.onvisibilitychange = () => { if (session.visibilityState == 'hidden') track.pause() }
+  session.onend = () => { session = null; track.pause(); requestAnimationFrame(flat) }
+  session.requestAnimationFrame(inside)
+}
+let from = null, moved = 0
+open.onclick = () => { if (moved < 6) headset ? enter() : toggle() }
+open.onpointerdown = e => { from = [e.clientX, e.clientY, turn, nod]; moved = 0 }
+addEventListener('pointermove', e => {
+  if (!from) return
+  moved = max(moved, hypot(e.clientX - from[0], e.clientY - from[1]))
+  turn = from[2] - (e.clientX - from[0]) * .004; nod = max(-1.4, min(1.4, from[3] + (e.clientY - from[1]) * .004))
+})
+addEventListener('pointerup', () => from = null); open.style.touchAction = 'none'
+track.onplay = () => open.classList.add('on')
+track.onpause = () => open.classList.remove('on')
+track.onended = () => { track.currentTime = 0; session?.end() }
+addEventListener('keydown', e => { const d = {ArrowRight: 5, ArrowLeft: -5}[e.key]; if (d) track.currentTime = min(END - .5, max(0, clock + d)) })
+navigator.xr?.isSessionSupported('immersive-vr').then(yes => {
+  headset = yes; if (yes) { $('go').textContent = 'Enter'; $('how').textContent = 'Sit down, and look straight ahead when you press Enter. The trigger is a pause.' }
+}).catch(() => {})
+requestAnimationFrame(flat)
+}
+</script>
+</body>
+</html>
