@@ -23,7 +23,7 @@ nav a{height:44px;padding:0 16px;color:inherit;line-height:44px;text-decoration:
 </head>
 <body>
 <canvas id="sky" role="img" aria-label="Points of light around you, moving with the music"></canvas>
-<button id="open" aria-label="Enter, or pause"><h1>Nobody Conducts</h1><p>for 32 fireflies, in VR</p><p>Sound and light solve the same equation, written by Yoshiki Kuramoto in 1975. 298 lines of Csound, 273 lines of JavaScript. No samples, no recorded instruments.</p><p id="how">Without a headset, drag to look around.</p><b id="go">Listen</b></button>
+<button id="open" aria-label="Enter, or pause"><h1>Nobody Conducts</h1><p>for 32 fireflies, in VR</p><p>Sound and light solve the same equation, written by Yoshiki Kuramoto in 1975. 298 lines of Csound, 275 lines of JavaScript. No samples, no recorded instruments.</p><p id="how">Without a headset, drag to look around.</p><b id="go">Listen</b></button>
 <nav><a href="index.html">Flat</a><a href="../index.html">Album</a></nav>
 <audio id="track" src="nobody-conducts.mp3" preload="auto"></audio>
 
@@ -273,8 +273,9 @@ const inside = (ms, moment) => {                     // the headset
 
 const toggle = () => track.paused ? track.play().catch(() => {}) : track.pause()
 const enter = async () => {
+  if (session) return
   track.play().catch(() => {})
-  try { session = await navigator.xr.requestSession('immersive-vr') } catch { return }
+  try { session = await navigator.xr.requestSession('immersive-vr') } catch (e) { track.pause(); $('how').textContent = `The headset said no: ${e.message}`; return }
   await gl.makeXRCompatible()
   session.updateRenderState({baseLayer: new XRWebGLLayer(session, gl, {antialias: false, depth: false, framebufferScaleFactor: 1.2})})
   space = await session.requestReferenceSpace('local')
@@ -284,8 +285,9 @@ const enter = async () => {
   session.requestAnimationFrame(inside)
 }
 let from = null, moved = 0
-open.onclick = () => { if (moved < 6) headset ? enter() : toggle() }
-open.onpointerdown = e => { from = [e.clientX, e.clientY, turn, nod]; moved = 0 }
+open.onclick = () => { if (headset) enter(); else if (moved < 6) toggle() }
+open.onpointerdown = e => { if (headset) return; from =   // a hand in a headset always trembles: no dragging there
+  [e.clientX, e.clientY, turn, nod]; moved = 0 }
 addEventListener('pointermove', e => {
   if (!from) return
   moved = max(moved, hypot(e.clientX - from[0], e.clientY - from[1]))
